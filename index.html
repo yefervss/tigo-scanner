@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Tigo Scanner" />
+  <meta name="theme-color" content="#0057B8" />
+  <title>Tigo Scanner SIM</title>
+
+  <!-- Escáner de códigos de barras para navegador (compatible con Safari iOS) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Generador de Excel (.xlsx) real -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #0057B8;
+      --primary-dark: #003E8A;
+      --secondary: #00C9E8;
+      --bg-top: #EAF5FF;
+      --bg-mid: #CBE7FF;
+      --bg-bottom: #F4FAFF;
+      --surface: #F8FCFF;
+      --text: #102A43;
+      --muted: #486581;
+      --error: #B3261E;
+      --success: #146C43;
+      --border: #B8D4EE;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 45%, #B9EFFF 75%, var(--bg-bottom) 100%);
+      padding: 20px 16px 40px;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 26px;
+      text-align: center;
+      margin: 12px 0 6px;
+      color: var(--primary-dark);
+      letter-spacing: 0.3px;
+    }
+
+    .subtitle {
+      text-align: center;
+      font-size: 14px;
+      color: var(--muted);
+      margin: 0 0 22px;
+    }
+
+    .card {
+      background: rgba(248, 252, 255, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(0, 49, 92, 0.08);
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      margin-bottom: 12px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.14);
+    }
+
+    button {
+      width: 100%;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: transform 0.05s ease, opacity 0.2s ease;
+    }
+
+    button:active { transform: scale(0.99); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--secondary);
+      color: #00315C;
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--primary);
+      border: 1.5px solid var(--primary);
+    }
+
+    .btn-danger {
+      background: #FDECEA;
+      color: var(--error);
+      border: 1px solid #F5C2C0;
+      padding: 8px 12px;
+      font-size: 13px;
+      width: auto;
+      margin: 8px 0 0 auto;
+      display: block;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .row button {
+      margin-bottom: 12px;
+    }
+
+    .msg {
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      margin-top: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+      font-weight: 500;
+    }
+
+    .msg-info { background: #E3F2FD; color: #0D47A1; border: 1px solid #90CAF9; }
+    .msg-ok { background: #E6F4EA; color: var(--success); border: 1px solid #A8DAB5; }
+    .msg-err { background: #FDECEA; color: var(--error); border: 1px solid #F5C2C0; }
+
+    #reader {
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      margin-bottom: 12px;
+    }
+
+    .record-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .hidden { display: none !important; }
+
+    .badge {
+      display: inline-block;
+      background: #E3F2FD;
+      color: var(--primary-dark);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .note {
+      font-size: 12.5px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>TIGO SCANNER SIM</h1>
+    <p class="subtitle" id="subtitulo">Versión Web para iPhone y Android</p>
+
+    <div id="mensajeBox" class="msg msg-info hidden"></div>
+
+    <!-- 1. LOGIN -->
+    <div id="viewLogin" class="card hidden">
+      <div style="text-align:center; margin-bottom:14px; font-weight:700;">INICIAR SESIÓN</div>
+      <label for="loginCodigo">Código interno del asesor</label>
+      <input id="loginCodigo" type="text" placeholder="Ej: ASESOR01" autocapitalize="characters" autocomplete="username" />
+
+      <label for="loginClave">Contraseña</label>
+      <input id="loginClave" type="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" />
+
+      <button id="btnLogin" class="btn-primary">INICIAR SESIÓN</button>
+      <p class="note">Se requiere internet para iniciar sesión. Una vez dentro, puedes escanear y guardar registros sin conexión.</p>
+    </div>
+
+    <!-- 2. INICIO -->
+    <div id="viewHome" class="card hidden">
+      <div style="text-align:center;">
+        <span class="badge" id="badgeAsesor">Asesor: —</span>
+      </div>
+
+      <label for="inputCedula">Cédula del vendedor</label>
+      <input id="inputCedula" type="tel" inputmode="numeric" maxlength="15" placeholder="Ej: 1005123456" />
+
+      <button id="btnContinuar" class="btn-primary">CONTINUAR AL ESCÁNER</button>
+
+      <p class="note" id="resumenRegistros" style="font-weight:700; color:var(--text); margin:14px 0 12px;">
+        Registros guardados: 0
+      </p>
+
+      <button id="btnExportar" class="btn-secondary">EXPORTAR EXCEL (.XLSX)</button>
+      <button id="btnSincronizar" class="btn-primary">ENVIAR TODOS A LA NUBE</button>
+      <button id="btnCerrarSesion" class="btn-outline">CERRAR SESIÓN DEL ASESOR</button>
+    </div>
+
+    <!-- 3. REGISTRO Y ESCÁNER -->
+    <div id="viewRegistro" class="card hidden">
+      <button id="btnVolver" class="btn-outline">← VOLVER AL INICIO</button>
+      <div style="text-align:center; font-weight:700; margin-bottom:12px;" id="labelCedulaActiva">
+        Cédula del vendedor: —
+      </div>
+
+      <!-- Escáner de cámara -->
+      <div id="scannerContainer" class="hidden">
+        <div style="font-size:13px; text-align:center; margin-bottom:8px; font-weight:600;" id="scannerInstruccion">
+          Apunta la cámara al código de barras
+        </div>
+        <div id="reader"></div>
+        <button id="btnCancelarEscaneo" class="btn-outline">CANCELAR ESCANEO</button>
+      </div>
+
+      <label for="inputLinea">Número de línea (MSISDN - 10 dígitos)</label>
+      <input id="inputLinea" type="tel" inputmode="numeric" maxlength="20" placeholder="Ej: 3001234567" />
+      <button id="btnEscanearLinea" class="btn-secondary">📷 ESCANEAR LÍNEA</button>
+
+      <label for="inputIccid">Código ICCID completo (19 dígitos, inicia en 8957)</label>
+      <input id="inputIccid" type="tel" inputmode="numeric" maxlength="25" placeholder="Ej: 8957123456789012345" />
+      <button id="btnEscanearIccid" class="btn-secondary">📷 ESCANEAR ICCID</button>
+
+      <button id="btnGuardarSim" class="btn-primary" style="margin-top:6px;">REGISTRAR SIM</button>
+
+      <div id="iccidValidadoBox" class="msg msg-ok hidden"></div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:18px 0 12px;" />
+      <div style="font-weight:700; font-size:15px;" id="tituloLista">SIM registradas en esta sesión: 0</div>
+      <div id="listaRegistros"></div>
+    </div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyb5tZpU7qomq1Sp7y1LJlLHKh4nwaZmU6ubDkxUlG0AglAQdtGFAsiNuW7HxLw0jH4rQ/exec";
+
+    const KEYS = {
+      registros: "tigo_sim_registros",
+      asesor: "tigo_sim_asesor",
+      asesorId: "tigo_sim_asesor_id",
+      deviceId: "tigo_sim_device_id",
+      deviceToken: "tigo_sim_device_token"
+    };
+
+    let registros = [];
+    let cedulaActiva = "";
+    let html5QrCode = null;
+    let escaneando = false;
+    let modoEscaneo = null; // "linea" | "iccid"
+
+    const $ = (id) => document.getElementById(id);
+
+    function uuid() {
+      if (crypto && crypto.randomUUID) return crypto.randomUUID();
+      return "id-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    }
+
+    function obtenerDeviceId() {
+      let id = localStorage.getItem(KEYS.deviceId);
+      if (!id) {
+        id = uuid();
+        localStorage.setItem(KEYS.deviceId, id);
+      }
+      return id;
+    }
+
+    function cargarRegistros() {
+      try {
+        registros = JSON.parse(localStorage.getItem(KEYS.registros) || "[]");
+      } catch {
+        registros = [];
+      }
+    }
+
+    function guardarRegistros() {
+      localStorage.setItem(KEYS.registros, JSON.stringify(registros));
+    }
+
+    function mostrarMensaje(texto, tipo = "info") {
+      const box = $("mensajeBox");
+      if (!texto) {
+        box.classList.add("hidden");
+        box.textContent = "";
+        return;
+      }
+      box.className = "msg " + (tipo === "ok" ? "msg-ok" : tipo === "err" ? "msg-err" : "msg-info");
+      box.textContent = texto;
+      box.classList.remove("hidden");
+    }
+
+    function estaAutorizado() {
+      return !!(
+        localStorage.getItem(KEYS.deviceToken) &&
+        localStorage.getItem(KEYS.asesor) &&
+        localStorage.getItem(KEYS.asesorId)
+      );
+    }
+
+    function actualizarVista() {
+      $("viewLogin").classList.add("hidden");
+      $("viewHome").classList.add("hidden");
+      $("viewRegistro").classList.add("hidden");
+
+      if (!estaAutorizado()) {
+        $("viewLogin").classList.remove("hidden");
+        return;
+      }
+
+      const asesor = localStorage.getItem(KEYS.asesor) || "";
+      $("badgeAsesor").textContent = "Asesor: " + asesor;
+      $("resumenRegistros").textContent = `Registros guardados: ${registros.length} | Se enviarán todos a la nube.`;
+      $("btnSincronizar").disabled = registros.length === 0;
+
+      if (cedulaActiva) {
+        $("labelCedulaActiva").textContent = "Cédula del vendedor: " + cedulaActiva;
+        $("viewRegistro").classList.remove("hidden");
+        renderizarLista();
+      } else {
+        $("viewHome").classList.remove("hidden");
+      }
+    }
+
+    function renderizarLista() {
+      const cont = $("listaRegistros");
+      $("tituloLista").textContent = `SIM registradas en esta sesión: ${registros.length}`;
+      cont.innerHTML = "";
+      const asesorActual = localStorage.getItem(KEYS.asesor) || "";
+
+      for (let i = registros.length - 1; i >= 0; i--) {
+        const r = registros[i];
+        const div = document.createElement("div");
+        div.className = "record-item";
+        div.innerHTML = `
+          <div><strong>${i + 1}. Cédula:</strong> ${r.cedula}</div>
+          <div><strong>Línea:</strong> ${r.numeroLinea}</div>
+          <div><strong>IMSI:</strong> ${r.iccid15}</div>
+          <div><strong>Asesor:</strong> ${r.asesor || asesorActual}</div>
+        `;
+        const btnDel = document.createElement("button");
+        btnDel.className = "btn-danger";
+        btnDel.textContent = "Eliminar";
+        btnDel.onclick = () => {
+          if (confirm(`¿Eliminar esta SIM?\n\nCédula: ${r.cedula}\nLínea: ${r.numeroLinea}\nICCID: ${r.iccid15}`)) {
+            registros.splice(i, 1);
+            guardarRegistros();
+            renderizarLista();
+            actualizarVista();
+            mostrarMensaje("SIM eliminada de la jornada activa.", "ok");
+          }
+        };
+        div.appendChild(btnDel);
+        cont.appendChild(div);
+      }
+    }
+
+    async function enviarJson(payload) {
+      // Nota: Google Apps Script no siempre acepta application/json por CORS en navegador.
+      // Enviar text/plain evita el preflight OPTIONS y el doPost recibe el JSON igual.
+      const res = await fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error(`Respuesta no válida del servidor (HTTP ${res.status}).`);
+      }
+    }
+
+    // --- LOGIN ---
+    $("btnLogin").onclick = async () => {
+      const asesorId = $("loginCodigo").value.trim().toUpperCase();
+      const clave = $("loginClave").value;
+      if (!asesorId || !clave) {
+        mostrarMensaje("Ingresa tu código de asesor y contraseña.", "err");
+        return;
+      }
+
+      $("btnLogin").disabled = true;
+      mostrarMensaje("Conectando con el servidor...", "info");
+      try {
+        const resp = await enviarJson({
+          accion: "login",
+          deviceId: obtenerDeviceId(),
+          asesorId,
+          clave
+        });
+
+        if (resp.correcto) {
+          if (!resp.deviceToken || !resp.asesor) {
+            throw new Error("El servidor no devolvió los datos completos del asesor.");
+          }
+          localStorage.setItem(KEYS.asesor, resp.asesor);
+          localStorage.setItem(KEYS.asesorId, asesorId);
+          localStorage.setItem(KEYS.deviceToken, resp.deviceToken);
+          $("loginClave").value = "";
+          mostrarMensaje("Sesión iniciada correctamente.", "ok");
+          actualizarVista();
+        } else {
+          mostrarMensaje(resp.mensaje || "No fue posible iniciar sesión.", "err");
+        }
+      } catch (e) {
+        mostrarMensaje("Error de conexión: " + e.message, "err");
+      } finally {
+        $("btnLogin").disabled = false;
+      }
+    };
+
+    // --- INICIO ---
+    $("btnContinuar").onclick = () => {
+      const ced = $("inputCedula").value.replace(/\D/g, "");
+      if (!ced) {
+        mostrarMensaje("Ingrese la cédula del vendedor.", "err");
+        return;
+      }
+      cedulaActiva = ced;
+      mostrarMensaje("");
+      actualizarVista();
+    };
+
+    $("btnCerrarSesion").onclick = () => {
+      localStorage.removeItem(KEYS.deviceToken);
+      localStorage.removeItem(KEYS.asesor);
+      localStorage.removeItem(KEYS.asesorId);
+      cedulaActiva = "";
+      $("inputCedula").value = "";
+      mostrarMensaje("Sesión cerrada. Los registros locales se conservaron.", "info");
+      actualizarVista();
+    };
+
+    // --- VOLVER ---
+    $("btnVolver").onclick = async () => {
+      await detenerEscaneo();
+      cedulaActiva = "";
+      $("inputLinea").value = "";
+      $("inputIccid").value = "";
+      $("iccidValidadoBox").classList.add("hidden");
+      mostrarMensaje("");
+      actualizarVista();
+    };
+
+    // --- VALIDAR Y REGISTRAR SIM ---
+    $("btnGuardarSim").onclick = () => {
+      $("iccidValidadoBox").classList.add("hidden");
+      const lineaLimpia = $("inputLinea").value.replace(/\D/g, "");
+      const iccid = $("inputIccid").value.replace(/\D/g, "");
+
+      if (!cedulaActiva) return mostrarMensaje("Falta la cédula del vendedor.", "err");
+      if (!lineaLimpia) return mostrarMensaje("Escanea o escribe el número de línea.", "err");
+      if (!iccid) return mostrarMensaje("Escanea o escribe el ICCID.", "err");
+      if (!iccid.startsWith("8957")) return mostrarMensaje("El ICCID debe comenzar por 8957.", "err");
+      if (iccid.length !== 19) return mostrarMensaje("El ICCID debe tener 19 dígitos (8957 + 15).", "err");
+      if (lineaLimpia.length !== 10) return mostrarMensaje("El número de línea debe tener exactamente 10 dígitos.", "err");
+
+      const iccid15 = iccid.substring(4);
+      const duplicado = registros.some(r => r.iccid15 === iccid15 || r.numeroLinea === lineaLimpia);
+      if (duplicado) return mostrarMensaje("SIM duplicada: el ICCID o la línea ya está registrada.", "err");
+
+      registros.push({
+        id: uuid(),
+        cedula: cedulaActiva,
+        numeroLinea: lineaLimpia,
+        iccid15,
+        asesor: localStorage.getItem(KEYS.asesor) || "",
+        asesorId: localStorage.getItem(KEYS.asesorId) || ""
+      });
+      guardarRegistros();
+
+      $("inputLinea").value = "";
+      $("inputIccid").value = "";
+      $("iccidValidadoBox").textContent = "ICCID validado (15 dígitos): " + iccid15;
+      $("iccidValidadoBox").classList.remove("hidden");
+      mostrarMensaje("SIM registrada correctamente.", "ok");
+      renderizarLista();
+      actualizarVista();
+    };
+
+    // --- ESCÁNER DE CÁMARA (iOS / Android) ---
+    async function iniciarEscaneo(modo) {
+      await detenerEscaneo();
+      modoEscaneo = modo;
+      $("scannerInstruccion").textContent =
+        modo === "linea"
+          ? "Apunta al código de barras del NÚMERO DE LÍNEA (10 dígitos)"
+          : "Apunta al código de barras del ICCID (19 dígitos, 8957...)";
+      $("scannerContainer").classList.remove("hidden");
+
+      try {
+        html5QrCode = new Html5Qrcode("reader");
+        const config = {
+          fps: 10,
+          qrbox: { width: 260, height: 110 },
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.ITF,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.CODABAR
+          ]
+        };
+
+        escaneando = true;
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          config,
+          (decodedText) => {
+            const soloDigitos = decodedText.replace(/\D/g, "");
+            if (modoEscaneo === "linea" && soloDigitos.length === 10 && !soloDigitos.startsWith("8957")) {
+              $("inputLinea").value = soloDigitos;
+              detenerEscaneo();
+              mostrarMensaje("Línea escaneada: " + soloDigitos, "ok");
+            } else if (modoEscaneo === "iccid" && soloDigitos.startsWith("8957") && soloDigitos.length === 19) {
+              $("inputIccid").value = soloDigitos;
+              detenerEscaneo();
+              mostrarMensaje("ICCID escaneado correctamente.", "ok");
+            }
+          },
+          () => {}
+        );
+      } catch (e) {
+        escaneando = false;
+        $("scannerContainer").classList.add("hidden");
+        mostrarMensaje("No se pudo abrir la cámara. Verifica permisos en Safari y que la página esté en HTTPS.", "err");
+      }
+    }
+
+    async function detenerEscaneo() {
+      if (html5QrCode && escaneando) {
+        try {
+          await html5QrCode.stop();
+          await html5QrCode.clear();
+        } catch {}
+      }
+      escaneando = false;
+      modoEscaneo = null;
+      $("scannerContainer").classList.add("hidden");
+    }
+
+    $("btnEscanearLinea").onclick = () => iniciarEscaneo("linea");
+    $("btnEscanearIccid").onclick = () => iniciarEscaneo("iccid");
+    $("btnCancelarEscaneo").onclick = detenerEscaneo;
+
+    // --- EXPORTAR EXCEL (.XLSX) ---
+    $("btnExportar").onclick = () => {
+      if (registros.length === 0) {
+        mostrarMensaje("No hay registros para exportar.", "err");
+        return;
+      }
+      try {
+        const filas = [
+          ["Cedula vendedor", "Numero de linea", "IMSI", "Nombre del asesor"],
+          ...registros.map(r => [r.cedula, r.numeroLinea, r.iccid15, r.asesor])
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(filas);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Registros SIM");
+
+        const hoy = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        XLSX.writeFile(wb, `TigoScannerSIM_${hoy}.xlsx`);
+
+        if (confirm("¿Se descargó correctamente el archivo Excel? Si confirmas, se limpiará el historial local.")) {
+          registros = [];
+          guardarRegistros();
+          $("inputCedula").value = "";
+          actualizarVista();
+          mostrarMensaje("Excel exportado. Historial local limpiado.", "ok");
+        }
+      } catch (e) {
+        mostrarMensaje("Error al exportar Excel: " + e.message, "err");
+      }
+    };
+
+    // --- SINCRONIZAR A LA NUBE ---
+    $("btnSincronizar").onclick = async () => {
+      if (registros.length === 0) return;
+      $("btnSincronizar").disabled = true;
+      mostrarMensaje("Enviando registros a la nube...", "info");
+      try {
+        const payload = {
+          accion: "sincronizar",
+          deviceId: obtenerDeviceId(),
+          deviceToken: localStorage.getItem(KEYS.deviceToken) || "",
+          registros: registros.map(r => ({
+            id: r.id,
+            cedula: r.cedula,
+            linea: r.numeroLinea,
+            imsi: r.iccid15,
+            asesor: r.asesor || localStorage.getItem(KEYS.asesor) || "",
+            asesorId: r.asesorId || localStorage.getItem(KEYS.asesorId) || ""
+          }))
+        };
+        const resp = await enviarJson(payload);
+        if (!resp.correcto) {
+          mostrarMensaje(resp.mensaje || "El servidor rechazó la sincronización.", "err");
+        } else {
+          const recibidos = new Set(resp.recibidos || []);
+          registros = registros.filter(r => !recibidos.has(r.id));
+          guardarRegistros();
+          const dup = (resp.duplicados || []).length;
+          const rech = (resp.rechazados || []).length;
+          mostrarMensaje(
+            `Sincronización terminada. Confirmados y eliminados: ${recibidos.size}. Duplicados: ${dup}. Rechazados: ${rech}.`,
+            "ok"
+          );
+          actualizarVista();
+        }
+      } catch (e) {
+        mostrarMensaje("Error de conexión: " + e.message, "err");
+      } finally {
+        $("btnSincronizar").disabled = registros.length === 0;
+      }
+    };
+
+    // Inicio
+    cargarRegistros();
+    actualizarVista();
+  </script>
+</body>
+</html>
