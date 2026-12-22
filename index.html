@@ -133,7 +133,7 @@
 
     #videoPreview {
       width: 100%;
-      height: 280px;
+      height: 260px;
       object-fit: cover;
       border-radius: 12px;
       background: #000;
@@ -207,7 +207,7 @@
 <body>
   <div class="container">
     <h1>TIGO SCANNER SIM</h1>
-    <p class="subtitle">Control de entrega de tarjetas SIM (Web iPhone/Android)</p>
+    <p class="subtitle">Escaneo automático (iPhone y Android)</p>
 
     <div id="mensajeBox" class="msg msg-info hidden"></div>
 
@@ -244,32 +244,31 @@
       <button id="btnCerrarSesion" class="btn-outline">CERRAR SESIÓN DEL ASESOR</button>
     </div>
 
-    <!-- 3. REGISTRO Y ESCÁNER -->
+    <!-- 3. REGISTRO Y ESCÁNER AUTOMÁTICO -->
     <div id="viewRegistro" class="card hidden">
       <button id="btnVolver" class="btn-outline">← VOLVER AL INICIO</button>
-      <div style="text-align:center; font-weight:700; margin-bottom:12px;" id="labelCedulaActiva">
+      <div style="text-align:center; font-weight:700; margin-bottom:10px;" id="labelCedulaActiva">
         Cédula del vendedor: —
       </div>
 
-      <!-- Escáner en vivo -->
-      <div id="scannerContainer" class="hidden">
+      <!-- Cámara siempre lista -->
+      <div id="scannerContainer">
         <p class="note" style="margin:0 0 8px;">
-          Acerca un código a la vez al centro (primero la <strong>Línea</strong> o el <strong>ICCID</strong>). Apenas lea uno, mueve al otro sin cerrar la cámara.
+          Apunta a la <strong>Línea</strong> y al <strong>ICCID</strong>. Se registra solo apenas lee ambos códigos.
         </p>
         <div class="scan-status">
           <div id="pillLinea" class="pill">Línea: Pendiente</div>
           <div id="pillIccid" class="pill">ICCID: Pendiente</div>
         </div>
-        <div id="debugRead" class="debug-read">Buscando códigos...</div>
+        <div id="debugRead" class="debug-read">Iniciando cámara...</div>
         <video id="videoPreview" playsinline muted autoplay></video>
-        <button id="btnCancelarEscaneo" class="btn-outline">CANCELAR ESCANEO</button>
       </div>
 
-      <button id="btnEscanearAmbos" class="btn-primary">📷 ESCANEAR CON CÁMARA EN VIVO</button>
-
-      <!-- Alternativa nativa de foto para iPhone cuando la cámara web no enfoca -->
+      <!-- Alternativa de foto nativa por si el lente del iPhone no enfoca de cerca -->
       <input id="inputFoto" type="file" accept="image/*" capture="environment" class="hidden" />
       <label for="inputFoto" class="btn-label btn-secondary">📸 TOMAR FOTO (MEJOR ENFOQUE EN IPHONE)</label>
+
+      <button id="btnReiniciarCamara" class="btn-outline" style="padding:10px; font-size:13px;">🔄 REINICIAR CÁMARA</button>
 
       <label for="inputLinea">Número de línea (MSISDN - 10 dígitos)</label>
       <input id="inputLinea" type="tel" inputmode="numeric" maxlength="20" placeholder="Ej: 3001234567" />
@@ -277,7 +276,7 @@
       <label for="inputIccid">Código ICCID completo (19 dígitos, 8957...)</label>
       <input id="inputIccid" type="tel" inputmode="numeric" maxlength="25" placeholder="Ej: 8957123456789012345" />
 
-      <button id="btnGuardarSim" class="btn-outline">REGISTRAR MANUALMENTE</button>
+      <button id="btnGuardarSim" class="btn-primary">REGISTRAR MANUALMENTE</button>
 
       <div id="iccidValidadoBox" class="msg msg-ok hidden"></div>
 
@@ -374,6 +373,7 @@
       $("viewRegistro").classList.add("hidden");
 
       if (!estaAutorizado()) {
+        detenerEscaneo();
         $("viewLogin").classList.remove("hidden");
         return;
       }
@@ -387,7 +387,9 @@
         $("labelCedulaActiva").textContent = "Cédula del vendedor: " + cedulaActiva;
         $("viewRegistro").classList.remove("hidden");
         renderizarLista();
+        if (!escaneando) iniciarEscaneoAutomatico();
       } else {
+        detenerEscaneo();
         $("viewHome").classList.remove("hidden");
       }
     }
@@ -506,12 +508,14 @@
       cedulaActiva = "";
       $("inputLinea").value = "";
       $("inputIccid").value = "";
+      capturaLinea = "";
+      capturaIccid = "";
       $("iccidValidadoBox").classList.add("hidden");
       mostrarMensaje("");
       actualizarVista();
     };
 
-    // --- REGISTRAR SIM ---
+    // --- REGISTRAR SIM (AUTOMÁTICO Y MANUAL) ---
     function registrarSIM() {
       $("iccidValidadoBox").classList.add("hidden");
       const lineaLimpia = $("inputLinea").value.replace(/\D/g, "");
@@ -526,7 +530,14 @@
 
       const iccid15 = iccid.substring(4);
       const duplicado = registros.some(r => r.iccid15 === iccid15 || r.numeroLinea === lineaLimpia);
-      if (duplicado) return mostrarMensaje("SIM duplicada: el ICCID o la línea ya está registrada.", "err");
+      if (duplicado) {
+        capturaLinea = "";
+        capturaIccid = "";
+        $("inputLinea").value = "";
+        $("inputIccid").value = "";
+        actualizarPills();
+        return mostrarMensaje("SIM duplicada: el ICCID o la línea ya está registrada.", "err");
+      }
 
       registros.push({
         id: uuid(),
@@ -542,11 +553,13 @@
       $("inputIccid").value = "";
       capturaLinea = "";
       capturaIccid = "";
-      $("iccidValidadoBox").textContent = "ICCID validado (15 dígitos): " + iccid15;
+      actualizarPills();
+      $("iccidValidadoBox").textContent = "IMSI guardado: " + iccid15;
       $("iccidValidadoBox").classList.remove("hidden");
-      mostrarMensaje("SIM registrada correctamente.", "ok");
+      mostrarMensaje("SIM registrada automáticamente. Listo para la siguiente.", "ok");
       renderizarLista();
-      actualizarVista();
+      $("resumenRegistros").textContent = `Registros guardados: ${registros.length} | Se enviarán todos a la nube.`;
+      $("btnSincronizar").disabled = registros.length === 0;
     }
 
     $("btnGuardarSim").onclick = registrarSIM;
@@ -561,16 +574,15 @@
         capturaIccid = soloDigitos;
         $("inputIccid").value = soloDigitos;
         actualizarPills();
-        mostrarMensaje("ICCID capturado. Ahora enfoca la línea.", "info");
+        mostrarMensaje("ICCID listo. Apunta ahora a la línea.", "info");
       } else if (!capturaLinea && soloDigitos.length === 10 && !soloDigitos.startsWith("8957")) {
         capturaLinea = soloDigitos;
         $("inputLinea").value = soloDigitos;
         actualizarPills();
-        mostrarMensaje("Línea capturada. Ahora enfoca el ICCID.", "info");
+        mostrarMensaje("Línea lista. Apunta ahora al ICCID.", "info");
       }
 
       if (capturaLinea && capturaIccid) {
-        detenerEscaneo();
         registrarSIM();
       }
     }
@@ -604,17 +616,14 @@
         streamActivo = null;
       }
       $("videoPreview").srcObject = null;
-      $("scannerContainer").classList.add("hidden");
     }
 
-    async function iniciarEscaneoAmbos() {
+    async function iniciarEscaneoAutomatico() {
       detenerEscaneo();
-      mostrarMensaje("");
       capturaLinea = $("inputLinea").value.replace(/\D/g, "").length === 10 ? $("inputLinea").value.replace(/\D/g, "") : "";
       capturaIccid = ($("inputIccid").value.replace(/\D/g, "").startsWith("8957") && $("inputIccid").value.replace(/\D/g, "").length === 19) ? $("inputIccid").value.replace(/\D/g, "") : "";
       actualizarPills();
       $("debugRead").textContent = "Buscando códigos...";
-      $("scannerContainer").classList.remove("hidden");
 
       try {
         const video = $("videoPreview");
@@ -638,9 +647,12 @@
         });
       } catch (e) {
         detenerEscaneo();
-        mostrarMensaje("No se pudo abrir la cámara en vivo. Usa el botón 'TOMAR FOTO' o verifica permisos en Safari.", "err");
+        $("debugRead").textContent = "Cámara en vivo no disponible. Usa TOMAR FOTO.";
+        mostrarMensaje("Permite el acceso a la cámara en Safari o usa 'TOMAR FOTO'.", "err");
       }
     }
+
+    $("btnReiniciarCamara").onclick = iniciarEscaneoAutomatico;
 
     // --- LECTURA DESDE FOTO NATIVA (iPhone) ---
     $("inputFoto").onchange = async (e) => {
@@ -659,9 +671,6 @@
         e.target.value = "";
       }
     };
-
-    $("btnEscanearAmbos").onclick = iniciarEscaneoAmbos;
-    $("btnCancelarEscaneo").onclick = detenerEscaneo;
 
     // --- EXPORTAR EXCEL (.XLSX) ---
     $("btnExportar").onclick = () => {
