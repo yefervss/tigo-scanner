@@ -9,9 +9,7 @@
   <meta name="theme-color" content="#0057B8" />
   <title>Tigo Scanner SIM</title>
 
-  <!-- Escáner compatible con iOS/Android con soporte de captura múltiple -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
-  <!-- Generador de Excel (.xlsx) real -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 
   <style>
@@ -53,7 +51,7 @@
       text-align: center;
       font-size: 14px;
       color: var(--muted);
-      margin: 0 0 22px;
+      margin: 0 0 20px;
     }
 
     .card {
@@ -90,7 +88,8 @@
       box-shadow: 0 0 0 3px rgba(0, 87, 184, 0.14);
     }
 
-    button {
+    button, .btn-label {
+      display: block;
       width: 100%;
       padding: 13px 16px;
       font-size: 15px;
@@ -99,6 +98,7 @@
       border-radius: 10px;
       cursor: pointer;
       margin-bottom: 10px;
+      text-align: center;
     }
 
     button:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -133,7 +133,7 @@
 
     #videoPreview {
       width: 100%;
-      height: 300px;
+      height: 280px;
       object-fit: cover;
       border-radius: 12px;
       background: #000;
@@ -145,7 +145,7 @@
       display: flex;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .pill {
@@ -163,6 +163,14 @@
       background: #E6F4EA;
       color: var(--success);
       border: 1px solid #A8DAB5;
+    }
+
+    .debug-read {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 8px;
+      min-height: 16px;
     }
 
     .record-item {
@@ -236,25 +244,32 @@
       <button id="btnCerrarSesion" class="btn-outline">CERRAR SESIÓN DEL ASESOR</button>
     </div>
 
-    <!-- 3. REGISTRO Y ESCÁNER SIMULTÁNEO -->
+    <!-- 3. REGISTRO Y ESCÁNER -->
     <div id="viewRegistro" class="card hidden">
       <button id="btnVolver" class="btn-outline">← VOLVER AL INICIO</button>
       <div style="text-align:center; font-weight:700; margin-bottom:12px;" id="labelCedulaActiva">
         Cédula del vendedor: —
       </div>
 
-      <!-- Cámara de escaneo dual -->
+      <!-- Escáner en vivo -->
       <div id="scannerContainer" class="hidden">
         <p class="note" style="margin:0 0 8px;">
-          Encuadra los <strong>dos códigos de barras</strong>. Mantén el teléfono firme y evita reflejos.
+          Acerca un código a la vez al centro (primero la <strong>Línea</strong> o el <strong>ICCID</strong>). Apenas lea uno, mueve al otro sin cerrar la cámara.
         </p>
         <div class="scan-status">
           <div id="pillLinea" class="pill">Línea: Pendiente</div>
           <div id="pillIccid" class="pill">ICCID: Pendiente</div>
         </div>
+        <div id="debugRead" class="debug-read">Buscando códigos...</div>
         <video id="videoPreview" playsinline muted autoplay></video>
         <button id="btnCancelarEscaneo" class="btn-outline">CANCELAR ESCANEO</button>
       </div>
+
+      <button id="btnEscanearAmbos" class="btn-primary">📷 ESCANEAR CON CÁMARA EN VIVO</button>
+
+      <!-- Alternativa nativa de foto para iPhone cuando la cámara web no enfoca -->
+      <input id="inputFoto" type="file" accept="image/*" capture="environment" class="hidden" />
+      <label for="inputFoto" class="btn-label btn-secondary">📸 TOMAR FOTO (MEJOR ENFOQUE EN IPHONE)</label>
 
       <label for="inputLinea">Número de línea (MSISDN - 10 dígitos)</label>
       <input id="inputLinea" type="tel" inputmode="numeric" maxlength="20" placeholder="Ej: 3001234567" />
@@ -262,8 +277,7 @@
       <label for="inputIccid">Código ICCID completo (19 dígitos, 8957...)</label>
       <input id="inputIccid" type="tel" inputmode="numeric" maxlength="25" placeholder="Ej: 8957123456789012345" />
 
-      <button id="btnEscanearAmbos" class="btn-primary">📷 ESCANEAR AMBOS CÓDIGOS EN UNA FOTO</button>
-      <button id="btnGuardarSim" class="btn-secondary">REGISTRAR MANUALMENTE</button>
+      <button id="btnGuardarSim" class="btn-outline">REGISTRAR MANUALMENTE</button>
 
       <div id="iccidValidadoBox" class="msg msg-ok hidden"></div>
 
@@ -293,6 +307,20 @@
     let capturaIccid = "";
 
     const $ = (id) => document.getElementById(id);
+
+    function crearReader() {
+      const hints = new Map();
+      const formats = [
+        ZXing.BarcodeFormat.CODE_128,
+        ZXing.BarcodeFormat.CODE_39,
+        ZXing.BarcodeFormat.ITF,
+        ZXing.BarcodeFormat.EAN_13,
+        ZXing.BarcodeFormat.CODABAR
+      ];
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      return new ZXing.BrowserMultiFormatReader(hints);
+    }
 
     function uuid() {
       if (crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -483,7 +511,7 @@
       actualizarVista();
     };
 
-    // --- REGISTRAR SIM (Igual a Android) ---
+    // --- REGISTRAR SIM ---
     function registrarSIM() {
       $("iccidValidadoBox").classList.add("hidden");
       const lineaLimpia = $("inputLinea").value.replace(/\D/g, "");
@@ -512,6 +540,8 @@
 
       $("inputLinea").value = "";
       $("inputIccid").value = "";
+      capturaLinea = "";
+      capturaIccid = "";
       $("iccidValidadoBox").textContent = "ICCID validado (15 dígitos): " + iccid15;
       $("iccidValidadoBox").classList.remove("hidden");
       mostrarMensaje("SIM registrada correctamente.", "ok");
@@ -521,7 +551,30 @@
 
     $("btnGuardarSim").onclick = registrarSIM;
 
-    // --- ESCÁNER DUAL EN UNA SOLA TOMA ---
+    // --- PROCESAR CÓDIGO LEÍDO ---
+    function procesarTextoLeido(texto) {
+      const soloDigitos = (texto || "").replace(/\D/g, "");
+      if (!soloDigitos) return;
+      $("debugRead").textContent = "Última lectura: " + soloDigitos;
+
+      if (!capturaIccid && soloDigitos.startsWith("8957") && soloDigitos.length === 19) {
+        capturaIccid = soloDigitos;
+        $("inputIccid").value = soloDigitos;
+        actualizarPills();
+        mostrarMensaje("ICCID capturado. Ahora enfoca la línea.", "info");
+      } else if (!capturaLinea && soloDigitos.length === 10 && !soloDigitos.startsWith("8957")) {
+        capturaLinea = soloDigitos;
+        $("inputLinea").value = soloDigitos;
+        actualizarPills();
+        mostrarMensaje("Línea capturada. Ahora enfoca el ICCID.", "info");
+      }
+
+      if (capturaLinea && capturaIccid) {
+        detenerEscaneo();
+        registrarSIM();
+      }
+    }
+
     function actualizarPills() {
       const pL = $("pillLinea");
       const pI = $("pillIccid");
@@ -557,47 +610,55 @@
     async function iniciarEscaneoAmbos() {
       detenerEscaneo();
       mostrarMensaje("");
-      capturaLinea = "";
-      capturaIccid = "";
+      capturaLinea = $("inputLinea").value.replace(/\D/g, "").length === 10 ? $("inputLinea").value.replace(/\D/g, "") : "";
+      capturaIccid = ($("inputIccid").value.replace(/\D/g, "").startsWith("8957") && $("inputIccid").value.replace(/\D/g, "").length === 19) ? $("inputIccid").value.replace(/\D/g, "") : "";
       actualizarPills();
+      $("debugRead").textContent = "Buscando códigos...";
       $("scannerContainer").classList.remove("hidden");
 
       try {
         const video = $("videoPreview");
         streamActivo = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
           audio: false
         });
         video.srcObject = streamActivo;
         await video.play();
 
-        codeReader = new ZXing.BrowserMultiFormatReader();
+        codeReader = crearReader();
         escaneando = true;
 
-        codeReader.decodeFromVideoElement(video, (result, err) => {
+        codeReader.decodeFromVideoElementContinuously(video, (result, err) => {
           if (!escaneando || !result) return;
-          const soloDigitos = (result.getText() || "").replace(/\D/g, "");
-
-          if (!capturaIccid && soloDigitos.startsWith("8957") && soloDigitos.length === 19) {
-            capturaIccid = soloDigitos;
-            $("inputIccid").value = soloDigitos;
-            actualizarPills();
-          } else if (!capturaLinea && soloDigitos.length === 10 && !soloDigitos.startsWith("8957")) {
-            capturaLinea = soloDigitos;
-            $("inputLinea").value = soloDigitos;
-            actualizarPills();
-          }
-
-          if (capturaLinea && capturaIccid) {
-            detenerEscaneo();
-            registrarSIM();
-          }
+          procesarTextoLeido(result.getText());
         });
       } catch (e) {
         detenerEscaneo();
-        mostrarMensaje("No se pudo abrir la cámara. Verifica los permisos en Safari y que estés usando HTTPS.", "err");
+        mostrarMensaje("No se pudo abrir la cámara en vivo. Usa el botón 'TOMAR FOTO' o verifica permisos en Safari.", "err");
       }
     }
+
+    // --- LECTURA DESDE FOTO NATIVA (iPhone) ---
+    $("inputFoto").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      mostrarMensaje("Analizando foto...", "info");
+      const url = URL.createObjectURL(file);
+      try {
+        const imgReader = crearReader();
+        const result = await imgReader.decodeFromImageUrl(url);
+        procesarTextoLeido(result.getText());
+      } catch {
+        mostrarMensaje("No se detectó el código en la foto. Acércate un poco más, evita reflejos y toma la foto de frente.", "err");
+      } finally {
+        URL.revokeObjectURL(url);
+        e.target.value = "";
+      }
+    };
 
     $("btnEscanearAmbos").onclick = iniciarEscaneoAmbos;
     $("btnCancelarEscaneo").onclick = detenerEscaneo;
